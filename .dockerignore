@@ -1,0 +1,81 @@
+# Git
+.git/
+.gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Frontend build
+frontend/dist/
+frontend/.vite/
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+!.env.development
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Data
+data/
+*.parquet
+*.csv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Docker
+docker-compose.override.yml
+docker-compose.*.yml
+.dockerignore
+
+# Secrets
+*.pem
+*.key
+*.crt
+secrets/
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.tfplan
+
+# Misc
+*.tar.gz
+*.zip
