@@ -1,13 +1,20 @@
 """Position service."""
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_, or_, desc
 from sqlalchemy.orm import selectinload
 
 from models.position import Position, PositionStatus, PositionSide
-from models.trade import Trade, TradeType
+from models.trade import Trade, TradeStatus, TradeType
 from schemas.position import PositionResponse, PositionSummary, PositionUpdate, ClosePositionRequest
+
+
+def _iso_utc(dt: datetime) -> str:
+    """Serialize a DB (naive UTC) or aware datetime as ISO-8601 UTC."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).isoformat()
 
 
 class PositionService:
@@ -107,7 +114,7 @@ class PositionService:
             else:
                 unrealized_pnl = position.unrealized_pnl
 
-        total_pnl = position.realized_pnl + unrealized_pnl
+        total_pnl = position.net_realized_pnl + unrealized_pnl
         pnl_pct = (total_pnl / position.notional) * 100 if position.notional > 0 else 0
 
         return PositionSummary(
@@ -125,6 +132,7 @@ class PositionService:
             leverage=position.leverage,
             unrealized_pnl=unrealized_pnl,
             realized_pnl=position.realized_pnl,
+            entry_fee=position.entry_fee,
             total_pnl=total_pnl,
             pnl_pct=pnl_pct,
             current_stop=position.current_stop,
@@ -190,7 +198,7 @@ class PositionService:
             "reason": reason,
             "timestamp": datetime.utcnow().isoformat(),
         }
-        position.partial_exits.append(exit_record)
+        position.partial_exits = [*(position.partial_exits or []), exit_record]
 
         if position.remaining_quantity <= 0:
             position.status = PositionStatus.CLOSED if reason != "stop_loss" else PositionStatus.STOPPED_OUT
@@ -286,16 +294,18 @@ class PositionService:
         positions = result.scalars().all()
 
         total_positions = len(positions)
-        open_positions = sum(1 for p in positions if p.status in [PositionStatus.OPEN, PositionStatus.PARTIAL_EXIT, PositionStatus.TRAILING, PositionStatus.RECOVERY])
-        closed_positions = sum(1 for p in positions if p.status in [PositionStatus.CLOSED, PositionStatus.STOPPED_OUT, PositionStatus.TP_HIT, PositionStatus.FORCE_CLOSED])
+        open_statuses = [PositionStatus.OPEN, PositionStatus.PARTIAL_EXIT, PositionStatus.TRAILING, PositionStatus.RECOVERY]
+        open_positions = sum(1 for p in positions if p.status in open_statuses)
+        closed = [p for p in positions if p.status in [PositionStatus.CLOSED, PositionStatus.STOPPED_OUT, PositionStatus.TP_HIT, PositionStatus.FORCE_CLOSED]]
+        closed_positions = len(closed)
 
-        total_realized_pnl = sum(p.realized_pnl for p in positions)
-        total_unrealized_pnl = sum(p.unrealized_pnl for p in positions)
-        total_fees = sum(p.total_fees for p in positions)
-        total_funding = sum(p.funding_paid for p in positions)
+        total_realized_pnl = sum(p.net_realized_pnl for p in positions)
+        total_unrealized_pnl = sum(float(p.unrealized_pnl or 0.0) for p in positions if p.status in open_statuses)
+        total_fees = sum(float(p.total_fees or 0.0) for p in positions)
+        total_funding = sum(float(p.funding_paid or 0.0) for p in positions)
 
-        winning_trades = sum(1 for p in positions if p.realized_pnl > 0)
-        losing_trades = sum(1 for p in positions if p.realized_pnl < 0)
+        winning_trades = sum(1 for p in closed if p.net_realized_pnl > 0)
+        losing_trades = sum(1 for p in closed if p.net_realized_pnl < 0)
 
         win_rate = (winning_trades / closed_positions * 100) if closed_positions > 0 else 0
 
@@ -311,4 +321,117 @@ class PositionService:
             "winning_trades": winning_trades,
             "losing_trades": losing_trades,
             "win_rate": win_rate,
+        }
+
+    async def get_equity_curve(
+        self,
+        owner_id: int,
+        bot_config_id: Optional[int] = None,
+        initial_equity: float = 10000.0,
+    ) -> dict:
+        """Build the real net equity curve from filled trades plus open PnL.
+
+        Accounting:
+        - ENTRY trades deduct the paid entry fee.
+        - Exit/partial trades add their net PnL (exit fee already netted).
+        - The final point is mark-to-market: realized equity + open unrealized PnL.
+        """
+        trades_query = (
+            select(Trade)
+            .join(Position, Trade.position_id == Position.id)
+            .where(Trade.owner_id == owner_id, Trade.status == TradeStatus.FILLED)
+        )
+        positions_query = select(Position).where(Position.owner_id == owner_id)
+        if bot_config_id:
+            trades_query = trades_query.where(Position.bot_config_id == bot_config_id)
+            positions_query = positions_query.where(Position.bot_config_id == bot_config_id)
+        trades_query = trades_query.order_by(Trade.created_at.asc(), Trade.id.asc())
+
+        trades_result = await self.db.execute(trades_query)
+        trades = list(trades_result.scalars().all())
+        positions_result = await self.db.execute(positions_query)
+        positions = list(positions_result.scalars().all())
+
+        open_statuses = {PositionStatus.OPEN, PositionStatus.PARTIAL_EXIT, PositionStatus.TRAILING, PositionStatus.RECOVERY}
+        open_positions = [p for p in positions if p.status in open_statuses]
+
+        initial = float(initial_equity)
+        equity = initial
+        total_fees = 0.0
+        points: List[dict] = []
+
+        now = datetime.utcnow()
+        if trades and trades[0].created_at:
+            start_ts = trades[0].created_at - timedelta(seconds=1)
+        else:
+            start_ts = now
+        last_ts = start_ts
+        points.append({
+            "timestamp": _iso_utc(start_ts),
+            "equity": round(initial, 6),
+            "realized_equity": round(initial, 6),
+            "pnl": 0.0,
+            "pnl_pct": 0.0,
+            "delta": 0.0,
+            "symbol": None,
+            "event": "start",
+            "kind": "start",
+        })
+
+        for trade in trades:
+            fee = float(trade.fee or 0.0)
+            total_fees += fee
+            if trade.trade_type == TradeType.ENTRY:
+                delta = -fee
+            else:
+                delta = float(trade.pnl or 0.0)
+            equity += delta
+            ts = trade.created_at or now
+            if ts > last_ts:
+                last_ts = ts
+            pnl = equity - initial
+            points.append({
+                "timestamp": _iso_utc(ts),
+                "equity": round(equity, 6),
+                "realized_equity": round(equity, 6),
+                "pnl": round(pnl, 6),
+                "pnl_pct": round((pnl / initial) * 100, 4) if initial else 0.0,
+                "delta": round(delta, 6),
+                "symbol": trade.symbol,
+                "event": trade.trade_type.value,
+                "kind": "trade",
+            })
+
+        unrealized = sum(float(p.unrealized_pnl or 0.0) for p in open_positions)
+        realized_equity = equity
+        current_equity = realized_equity + unrealized
+        total_pnl = current_equity - initial
+        if now <= last_ts:
+            now = last_ts + timedelta(seconds=1)
+
+        points.append({
+            "timestamp": _iso_utc(now),
+            "equity": round(current_equity, 6),
+            "realized_equity": round(realized_equity, 6),
+            "pnl": round(total_pnl, 6),
+            "pnl_pct": round((total_pnl / initial) * 100, 4) if initial else 0.0,
+            "delta": round(unrealized, 6),
+            "symbol": None,
+            "event": "mark_to_market",
+            "kind": "current",
+        })
+
+        return {
+            "initial_equity": round(initial, 6),
+            "realized_equity": round(realized_equity, 6),
+            "current_equity": round(current_equity, 6),
+            "realized_pnl": round(realized_equity - initial, 6),
+            "unrealized_pnl": round(unrealized, 6),
+            "total_pnl": round(total_pnl, 6),
+            "total_pnl_pct": round((total_pnl / initial) * 100, 4) if initial else 0.0,
+            "realized_pnl_pct": round(((realized_equity - initial) / initial) * 100, 4) if initial else 0.0,
+            "total_fees": round(total_fees, 6),
+            "total_trades": len(trades),
+            "open_positions": len(open_positions),
+            "points": points,
         }

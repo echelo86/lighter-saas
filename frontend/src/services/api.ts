@@ -231,6 +231,11 @@ class ApiService {
     return response.data;
   }
 
+  async getEquityCurve(bot_config_id?: number) {
+    const response = await this.client.get('/positions/equity-curve', { params: { bot_config_id } });
+    return response.data;
+  }
+
   async getPosition(positionId: number) {
     const response = await this.client.get(`/positions/${positionId}`);
     return response.data;

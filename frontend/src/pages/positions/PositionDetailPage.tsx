@@ -176,7 +176,7 @@ export function PositionDetailPage() {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <PnLCard title="Realized PnL" value={position.realized_pnl} />
         <PnLCard title="Unrealized PnL" value={position.unrealized_pnl} />
-        <PnLCard title="Total PnL" value={position.realized_pnl + position.unrealized_pnl} />
+        <PnLCard title="Total PnL" value={position.realized_pnl + position.unrealized_pnl - (position.entry_fee ?? 0)} />
       </div>
 
       {/* Details Grid */}

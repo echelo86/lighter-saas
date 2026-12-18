@@ -102,7 +102,7 @@ export function PositionsPage() {
   // Stats
   const totalPnl = filteredPositions.reduce((sum: number, p: PositionSummary) => sum + p.total_pnl, 0);
   const winRate = closedPositions.length > 0 
-    ? (closedPositions.filter((p: PositionSummary) => p.realized_pnl > 0).length / closedPositions.length) * 100 
+    ? (closedPositions.filter((p: PositionSummary) => p.total_pnl > 0).length / closedPositions.length) * 100
     : 0;
 
   return (

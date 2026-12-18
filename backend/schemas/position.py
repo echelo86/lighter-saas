@@ -33,6 +33,7 @@ class PositionResponse(PositionBase):
     realized_pnl: float
     unrealized_pnl: float
     total_fees: float
+    entry_fee: float = 0.0
     funding_paid: float
     max_favorable_pct: float
     max_adverse_pct: float
@@ -63,6 +64,7 @@ class PositionSummary(BaseModel):
     leverage: int
     unrealized_pnl: float
     realized_pnl: float
+    entry_fee: float = 0.0
     total_pnl: float
     pnl_pct: float
     current_stop: float

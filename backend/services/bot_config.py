@@ -184,8 +184,8 @@ class BotConfigService:
         # Count open positions
         open_positions = sum(1 for p in config.positions if p.status in [PositionStatus.OPEN, PositionStatus.PARTIAL_EXIT, PositionStatus.TRAILING, PositionStatus.RECOVERY])
 
-        # Calculate total PnL (realized + unrealized)
-        total_pnl = sum(p.realized_pnl + p.unrealized_pnl for p in config.positions)
+        # Calculate total PnL (net realized + unrealized, entry fees included)
+        total_pnl = sum(p.net_total_pnl for p in config.positions)
 
         return BotConfigSummary(
             id=config.id,

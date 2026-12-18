@@ -83,6 +83,17 @@ async def get_position_stats(
     return stats
 
 
+@router.get("/equity-curve")
+async def get_equity_curve(
+    bot_config_id: Optional[int] = None,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db)
+):
+    """Get real net equity curve (entry fees included, final mark-to-market)."""
+    position_service = PositionService(db)
+    return await position_service.get_equity_curve(current_user.id, bot_config_id)
+
+
 @router.get("/{position_id}", response_model=PositionResponse)
 async def get_position(
     position_id: int,

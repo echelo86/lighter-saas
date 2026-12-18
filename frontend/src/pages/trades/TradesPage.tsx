@@ -58,10 +58,13 @@ export function TradesPage() {
 
   // Stats
   const filledTrades = filteredTrades.filter(t => t.status === 'filled');
-  const totalPnl = filledTrades.reduce((sum: number, t: Trade) => sum + t.pnl, 0);
+  const entryTrades = filledTrades.filter(t => t.trade_type === 'entry');
+  const exitTrades = filledTrades.filter(t => t.trade_type !== 'entry');
+  const totalPnl = exitTrades.reduce((sum: number, t: Trade) => sum + t.pnl, 0)
+    - entryTrades.reduce((sum: number, t: Trade) => sum + t.fee, 0);
   const totalFees = filledTrades.reduce((sum: number, t: Trade) => sum + t.fee, 0);
-  const winRate = filledTrades.length > 0 
-    ? (filledTrades.filter((t: Trade) => t.pnl > 0).length / filledTrades.length) * 100 
+  const winRate = exitTrades.length > 0
+    ? (exitTrades.filter((t: Trade) => t.pnl > 0).length / exitTrades.length) * 100
     : 0;
 
   return (
@@ -82,7 +85,7 @@ export function TradesPage() {
         <StatCard title="Total Trades" value={filteredTrades.length} icon={<Activity className="h-5 w-5" />} color="blue" />
         <StatCard title="Filled" value={filledTrades.length} icon={<CheckCircle className="h-5 w-5" />} color="green" />
         <StatCard title="Win Rate" value={`${winRate.toFixed(1)}%`} icon={<TrendingUp className="h-5 w-5" />} color="purple" />
-        <StatCard title="Total PnL" value={formatCurrency(totalPnl)} icon={<Wallet className="h-5 w-5" />} color="green" />
+        <StatCard title="Net Realized PnL" value={formatCurrency(totalPnl)} icon={<Wallet className="h-5 w-5" />} color="green" />
         <StatCard title="Total Fees" value={formatCurrency(totalFees)} icon={<DollarSign className="h-5 w-5" />} color="orange" />
       </div>
 

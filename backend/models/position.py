@@ -96,5 +96,27 @@ class Position(Base):
         Index("ix_positions_symbol_status", "symbol", "status"),
     )
     
+    @property
+    def entry_fee(self) -> float:
+        """Fee paid on entry (total fees minus recorded exit fees)."""
+        exit_fees = 0.0
+        for item in (self.partial_exits or []):
+            if isinstance(item, dict):
+                try:
+                    exit_fees += float(item.get("fee") or 0.0)
+                except (TypeError, ValueError):
+                    continue
+        return max(float(self.total_fees or 0.0) - exit_fees, 0.0)
+
+    @property
+    def net_realized_pnl(self) -> float:
+        """Realized PnL net of entry fees (exit fees already netted in realized_pnl)."""
+        return float(self.realized_pnl or 0.0) - self.entry_fee
+
+    @property
+    def net_total_pnl(self) -> float:
+        """Net PnL including open unrealized PnL (entry fees included)."""
+        return self.net_realized_pnl + float(self.unrealized_pnl or 0.0)
+
     def __repr__(self) -> str:
         return f"<Position(id={self.id}, symbol='{self.symbol}', side='{self.side}', status='{self.status}')>"

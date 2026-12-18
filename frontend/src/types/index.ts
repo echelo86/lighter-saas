@@ -153,6 +153,7 @@ export interface Position {
   realized_pnl: number;
   unrealized_pnl: number;
   total_fees: number;
+  entry_fee?: number;
   funding_paid: number;
   max_favorable_pct: number;
   max_adverse_pct: number;
@@ -180,6 +181,7 @@ export interface PositionSummary {
   leverage: number;
   unrealized_pnl: number;
   realized_pnl: number;
+  entry_fee?: number;
   total_pnl: number;
   pnl_pct: number;
   current_stop: number;
@@ -370,6 +372,33 @@ export interface BacktestSummary {
   max_drawdown_pct: number;
   created_at: string;
   completed_at: string | null;
+}
+
+export interface PortfolioEquityPoint {
+  timestamp: string;
+  equity: number;
+  realized_equity: number;
+  pnl: number;
+  pnl_pct: number;
+  delta: number;
+  symbol: string | null;
+  event: string;
+  kind: 'start' | 'trade' | 'current';
+}
+
+export interface PortfolioEquityCurve {
+  initial_equity: number;
+  realized_equity: number;
+  current_equity: number;
+  realized_pnl: number;
+  unrealized_pnl: number;
+  total_pnl: number;
+  total_pnl_pct: number;
+  realized_pnl_pct: number;
+  total_fees: number;
+  total_trades: number;
+  open_positions: number;
+  points: PortfolioEquityPoint[];
 }
 
 export interface EquityPoint {
