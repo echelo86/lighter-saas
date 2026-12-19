@@ -374,6 +374,20 @@ export interface BacktestSummary {
   completed_at: string | null;
 }
 
+export interface PositionStats {
+  total_positions: number;
+  open_positions: number;
+  closed_positions: number;
+  total_realized_pnl: number;
+  total_unrealized_pnl: number;
+  total_pnl: number;
+  total_fees: number;
+  total_funding: number;
+  winning_trades: number;
+  losing_trades: number;
+  win_rate: number;
+}
+
 export interface PortfolioEquityPoint {
   timestamp: string;
   equity: number;

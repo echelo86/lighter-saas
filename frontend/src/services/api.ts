@@ -226,8 +226,8 @@ class ApiService {
     return response.data;
   }
 
-  async getPositionStats(bot_config_id?: number) {
-    const response = await this.client.get('/positions/stats', { params: { bot_config_id } });
+  async getPositionStats(params?: { bot_config_id?: number; symbol?: string }) {
+    const response = await this.client.get('/positions/stats', { params });
     return response.data;
   }
 

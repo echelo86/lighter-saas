@@ -74,12 +74,13 @@ async def get_open_positions(
 @router.get("/stats")
 async def get_position_stats(
     bot_config_id: Optional[int] = None,
+    symbol: Optional[str] = None,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db)
 ):
-    """Get position statistics."""
+    """Get position statistics (closed win rate is position-based, net of fees)."""
     position_service = PositionService(db)
-    stats = await position_service.get_stats(current_user.id, bot_config_id)
+    stats = await position_service.get_stats(current_user.id, bot_config_id, symbol)
     return stats
 
 

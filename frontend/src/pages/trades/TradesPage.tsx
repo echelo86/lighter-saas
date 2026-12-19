@@ -8,12 +8,14 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Card, CardContent } from '../../components/ui/Card';
 import { Badge, StatusBadge, SideBadge } from '../../components/ui/Badge';
+import { WinRateLegend } from '../../components/ui/WinRateLegend';
 import { formatCurrency, formatRelativeTime, cn } from '../../utils';
-import { Trade, TradeStatus, TradeType } from '../../types';
+import { PositionStats, Trade, TradeStatus, TradeType } from '../../types';
 import toast from 'react-hot-toast';
 
 export function TradesPage() {
   const [trades, setTrades] = useState<Trade[]>([]);
+  const [positionStats, setPositionStats] = useState<PositionStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | TradeStatus>('all');
@@ -26,19 +28,9 @@ export function TradesPage() {
         status: statusFilter !== 'all' ? [statusFilter] : undefined,
         trade_type: typeFilter !== 'all' ? typeFilter : undefined,
         symbol: symbolFilter || undefined,
-        page_size: 200,
+        page_size: 100,
       });
-      let data = res.data || res;
-      
-      // Filter by search
-      if (search) {
-        data = data.filter((t: Trade) => 
-          t.symbol.toLowerCase().includes(search.toLowerCase()) ||
-          t.id.toString().includes(search)
-        );
-      }
-      
-      setTrades(data);
+      setTrades(res.data || res);
     } catch (error) {
       toast.error(handleApiError(error));
     } finally {
@@ -46,8 +38,23 @@ export function TradesPage() {
     }
   };
 
+  const fetchWinRateStats = async () => {
+    try {
+      const res = await api.getPositionStats({ symbol: symbolFilter || undefined });
+      setPositionStats(res.data || res);
+    } catch (error) {
+      toast.error(handleApiError(error));
+    }
+  };
+
+  const refreshAll = () => {
+    fetchTrades();
+    fetchWinRateStats();
+  };
+
   useEffect(() => {
     fetchTrades();
+    fetchWinRateStats();
   }, [statusFilter, typeFilter, symbolFilter]);
 
   const filteredTrades = trades.filter(t => 
@@ -63,9 +70,12 @@ export function TradesPage() {
   const totalPnl = exitTrades.reduce((sum: number, t: Trade) => sum + t.pnl, 0)
     - entryTrades.reduce((sum: number, t: Trade) => sum + t.fee, 0);
   const totalFees = filledTrades.reduce((sum: number, t: Trade) => sum + t.fee, 0);
-  const winRate = exitTrades.length > 0
-    ? (exitTrades.filter((t: Trade) => t.pnl > 0).length / exitTrades.length) * 100
-    : 0;
+  const closedWinRate = positionStats ? `${positionStats.win_rate.toFixed(1)}%` : '—';
+  const closedWinRateDetail = positionStats
+    ? `${positionStats.winning_trades}W · ${positionStats.losing_trades}L on ${positionStats.closed_positions} closed`
+    : 'Loading closed positions...';
+  const hasTradeTableFilters = statusFilter !== 'all' || typeFilter !== 'all' || Boolean(search);
+  const winRateScope = `${symbolFilter ? `Symbol: ${symbolFilter}` : 'All symbols'}${hasTradeTableFilters ? ' · status/type/search filters ignored' : ''}`;
 
   return (
     <div className="space-y-6">
@@ -75,7 +85,7 @@ export function TradesPage() {
           <h1 className="text-2xl font-bold text-dark-900 dark:text-white">Trades</h1>
           <p className="text-dark-500 dark:text-dark-400 mt-1">View your trade history and fills</p>
         </div>
-        <Button variant="outline" onClick={fetchTrades} leftIcon={<RefreshCw className="h-4 w-4" />}>
+        <Button variant="outline" onClick={refreshAll} leftIcon={<RefreshCw className="h-4 w-4" />}>
           Refresh
         </Button>
       </div>
@@ -84,10 +94,26 @@ export function TradesPage() {
       <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <StatCard title="Total Trades" value={filteredTrades.length} icon={<Activity className="h-5 w-5" />} color="blue" />
         <StatCard title="Filled" value={filledTrades.length} icon={<CheckCircle className="h-5 w-5" />} color="green" />
-        <StatCard title="Win Rate" value={`${winRate.toFixed(1)}%`} icon={<TrendingUp className="h-5 w-5" />} color="purple" />
+        <StatCard
+          title="Closed Win Rate"
+          value={closedWinRate}
+          subtitle={closedWinRateDetail}
+          icon={<TrendingUp className="h-5 w-5" />}
+          color="purple"
+        />
         <StatCard title="Net Realized PnL" value={formatCurrency(totalPnl)} icon={<Wallet className="h-5 w-5" />} color="green" />
         <StatCard title="Total Fees" value={formatCurrency(totalFees)} icon={<DollarSign className="h-5 w-5" />} color="orange" />
       </div>
+
+      {positionStats && (
+        <WinRateLegend
+          winRate={positionStats.win_rate}
+          winning={positionStats.winning_trades}
+          losing={positionStats.losing_trades}
+          closedPositions={positionStats.closed_positions}
+          scope={winRateScope}
+        />
+      )}
 
       {/* Filters */}
       <Card>
@@ -213,9 +239,10 @@ export function TradesPage() {
   );
 }
 
-function StatCard({ title, value, icon, color }: { 
+function StatCard({ title, value, subtitle, icon, color }: {
   title: string; 
   value: string | number; 
+  subtitle?: string;
   icon: React.ReactNode; 
   color: string;
 }) {
@@ -231,6 +258,7 @@ function StatCard({ title, value, icon, color }: {
         <div>
           <p className="stat-label">{title}</p>
           <p className="stat-value">{value}</p>
+          {subtitle && <p className="mt-1 text-xs text-dark-500 dark:text-dark-400">{subtitle}</p>}
         </div>
         <div className={cn('p-3 rounded-xl', colors[color as keyof typeof colors])}>{icon}</div>
       </div>

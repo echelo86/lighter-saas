@@ -10,6 +10,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { Badge, StatusBadge, SideBadge } from '../../components/ui/Badge';
+import { WinRateLegend } from '../../components/ui/WinRateLegend';
 import { formatCurrency, formatPercent, formatRelativeTime, cn } from '../../utils';
 import { PositionSummary, PositionStatus } from '../../types';
 import toast from 'react-hot-toast';
@@ -101,9 +102,12 @@ export function PositionsPage() {
 
   // Stats
   const totalPnl = filteredPositions.reduce((sum: number, p: PositionSummary) => sum + p.total_pnl, 0);
+  const closedWins = closedPositions.filter((p: PositionSummary) => p.total_pnl > 0).length;
+  const closedLosses = closedPositions.filter((p: PositionSummary) => p.total_pnl < 0).length;
   const winRate = closedPositions.length > 0 
-    ? (closedPositions.filter((p: PositionSummary) => p.total_pnl > 0).length / closedPositions.length) * 100
+    ? (closedWins / closedPositions.length) * 100
     : 0;
+  const hasPositionFilters = Boolean(search || symbolFilter) || statusFilter !== 'all' || sideFilter !== 'all';
 
   return (
     <div className="space-y-6">
@@ -130,8 +134,23 @@ export function PositionsPage() {
           icon={<Wallet className="h-5 w-5" />} 
           color="purple" 
         />
-        <StatCard title="Win Rate" value={`${winRate.toFixed(1)}%`} icon={<TrendingUp className="h-5 w-5" />} color="orange" />
+        <StatCard
+          title="Closed Win Rate"
+          value={`${winRate.toFixed(1)}%`}
+          change={`${closedWins}W · ${closedLosses}L on ${closedPositions.length} closed`}
+          changePositive={winRate >= 50}
+          icon={<TrendingUp className="h-5 w-5" />}
+          color="orange"
+        />
       </div>
+
+      <WinRateLegend
+        winRate={winRate}
+        winning={closedWins}
+        losing={closedLosses}
+        closedPositions={closedPositions.length}
+        scope={hasPositionFilters ? 'Current positions filter' : 'All positions'}
+      />
 
       {/* Filters */}
       <Card>
@@ -329,8 +348,8 @@ export function PositionsPage() {
                         <td className="font-mono">{pos.entry_price.toFixed(4)}</td>
                         <td className="font-mono">{exitPrice.toFixed(4)}</td>
                         <td className="font-mono">{pos.quantity}</td>
-                        <td className={cn('font-mono font-medium', pos.realized_pnl >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
-                          {pos.realized_pnl >= 0 ? '+' : ''}{formatCurrency(pos.realized_pnl)}
+                        <td className={cn('font-mono font-medium', pos.total_pnl >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
+                          {pos.total_pnl >= 0 ? '+' : ''}{formatCurrency(pos.total_pnl)}
                         </td>
                         <td className={cn('font-mono font-medium', pos.pnl_pct >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400')}>
                           {pos.pnl_pct >= 0 ? '+' : ''}{formatPercent(pos.pnl_pct)}

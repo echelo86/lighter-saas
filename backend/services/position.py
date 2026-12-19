@@ -284,11 +284,22 @@ class PositionService:
         await self.db.refresh(position)
         return position
 
-    async def get_stats(self, owner_id: int, bot_config_id: Optional[int] = None) -> dict:
-        """Get position statistics."""
+    async def get_stats(
+        self,
+        owner_id: int,
+        bot_config_id: Optional[int] = None,
+        symbol: Optional[str] = None
+    ) -> dict:
+        """Get position statistics.
+
+        Win rate is position-based: each fully closed position is one outcome,
+        and it wins when its net realized PnL (entry + exit fees included) is > 0.
+        """
         query = select(Position).where(Position.owner_id == owner_id)
         if bot_config_id:
             query = query.where(Position.bot_config_id == bot_config_id)
+        if symbol:
+            query = query.where(Position.symbol == symbol)
 
         result = await self.db.execute(query)
         positions = result.scalars().all()

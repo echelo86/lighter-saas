@@ -30,6 +30,7 @@ import { useWebSocket } from '../../context/WebSocketContext';
 import { Button } from '../../components/ui/Button';
 import { Card, CardHeader, CardTitle, CardContent } from '../../components/ui/Card';
 import { StatusBadge, SideBadge } from '../../components/ui/Badge';
+import { WinRateLegend } from '../../components/ui/WinRateLegend';
 import { formatCurrency, formatPercent, formatDateTime, formatRelativeTime, cn } from '../../utils';
 import {
   BotConfigSummary,
@@ -401,6 +402,14 @@ export function DashboardPage() {
           bgColor="bg-orange-100 dark:bg-orange-900/30"
         />
       </div>
+
+      <WinRateLegend
+        winRate={stats.winRate}
+        winning={stats.winning}
+        losing={stats.losing}
+        closedPositions={stats.closedPositions}
+        scope="All symbols"
+      />
 
       {/* Equity Curve */}
       <Card>
